@@ -26,13 +26,14 @@
   <h1>おやこで キャッチ！</h1>
   <p>うまの 子は 大人の うまへ<br>ひつじの 子は 大人の ひつじへ<br>🥕と 🌽で パワーアップ！<br>4かい まちがえると ドカーン！<br>ゆびで 左や 右に うごかしてね</p>
   <button id="go">はじめる</button>
-  <small>4ばんめの ゲーム</small>
+  <small>5ばんめの ゲーム</small>
 </div>
 <div class="panel" id="end" hidden>
   <h1 id="win"></h1>
   <p id="result"></p>
   <button id="again">もう いちど</button>
 </div>
+<audio id="bgm" src="bgm.mp3" preload="auto"></audio>
 <button id="snd" aria-label="音">🔊</button>
 <script>
 'use strict';
@@ -92,18 +93,24 @@ const sndOops = () => { tone(300,0,.16,'triangle'); tone(240,.12,.2,'triangle');
 const sndBoom = () => { tone(130,0,.5,'sawtooth',.2); tone(70,.05,.7,'square',.14); tone(880,.7,.12); };
 const sndPower = () => [440,554,659,880,1109].forEach((f,i) => tone(f, i*.07, .2, 'triangle'));
 const sndEnd = () => [523,659,784,1047].forEach((f,i) => tone(f, i*.14, .35));
-$('snd').onclick = () => { mute = !mute; $('snd').textContent = mute ? '🔇' : '🔊'; };
+const bgm = $('bgm');
+function bgmStart(){ bgm.currentTime = 0; bgm.muted = mute; bgm.play().catch(() => {}); }
+document.addEventListener('visibilitychange', () => {   // ほかの がめんに いったら 音も とめる
+  if (document.hidden) bgm.pause(); else if (mode === 'play') bgm.play().catch(() => {});
+});
+$('snd').onclick = () => { mute = !mute; bgm.muted = mute; $('snd').textContent = mute ? '🔇' : '🔊'; };
 
 /* ---- ゲーム ---- */
 function begin(){
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch(e){}
+  bgmStart();
   $('start').hidden = $('end').hidden = true;
   kids = []; pops = []; count = {horse:0, sheep:0}; left = SET.time; spawnIn = .5; lastType = null; run = 0;
   parents[0].x = W * .28; parents[1].x = W * .72;
   for (const p of parents){ p.bad = p.outT = p.pow = p.faceT = 0; p.size = 1; p.out = false; p.face = 'normal'; } foodIn = 1.5; nextFood = Math.random() < .5 ? 'horse' : 'sheep'; mode = 'play';
 }
 function finish(){
-  mode = 'end'; held.clear(); sndEnd();
+  mode = 'end'; bgm.pause(); held.clear(); sndEnd();
   const n = count.horse + count.sheep;
   const win = parents.filter(p => !p.out);
   $('win').textContent = win.length === 1 ? NAME[win[0].type] + 'の かち！' : 'ふたりとも かち！';
@@ -177,7 +184,7 @@ function update(dt){
         } else {
           k.state = 'gone'; p.bad++; p.face = 'oops';
           if (p.bad > SET.miss){
-            p.out = true; p.outT = 0; p.faceT = 1e9; overT = SET.overWait; mode = 'over'; held.clear(); sndBoom();
+            p.out = true; p.outT = 0; p.faceT = 1e9; overT = SET.overWait; mode = 'over'; bgm.pause(); held.clear(); sndBoom();
             pop(p.x, topOf(p) - 60, 'ドカーン！', '#d9421c'); break;
           }
           p.faceT = .7; pop(p.x, topOf(p) - 60, 'あれれ？', '#3e6fb0'); sndOops();
