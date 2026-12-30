@@ -24,11 +24,11 @@
 <canvas id="c"></canvas>
 <div class="panel" id="start">
   <h1>おやこで キャッチ！</h1>
-  <p>うまの 子は 大人の うまへ<br>ひつじの 子は 大人の ひつじへ<br>3かい つづけて まちがえると ドカーン！<br>ゆびで 左や 右に うごかしてね</p>
+  <p>うまの 子は 大人の うまへ<br>ひつじの 子は 大人の ひつじへ<br>🥕と 🌽で パワーアップ！<br>4かい まちがえると ドカーン！<br>ゆびで 左や 右に うごかしてね</p>
   <button id="go">はじめる</button>
 </div>
 <div class="panel" id="end" hidden>
-  <h1>おしまい！</h1>
+  <h1 id="win"></h1>
   <p id="result"></p>
   <button id="again">もう いちど</button>
 </div>
@@ -40,8 +40,11 @@ const SET = {
   time: 60,        // あそぶ じかん（びょう）
   fall: 170,       // おちる 早さ（さいしょ）
   fallEnd: 300,    // おちる 早さ（さいご）
-  miss: 3,         // ちがう 子を なんかい つづけると ばくはつするか
-  rest: 2.5,       // ばくはつの あと 休む じかん（びょう）
+  miss: 3,         // ぜんぶで なんかいまで まちがえて いいか（つぎで ばくはつ）
+  overWait: 2.4,   // ばくはつしてから おしまいが 出るまで（びょう）
+  food: 8,         // たべものが 出る かんかく（びょう）
+  power: 7,        // パワーアップの 長さ（びょう）
+  big: 1.45,       // パワーアップの 大きさ
   every: 1.7,      // つぎの 子が 出るまで（さいしょ）
   everyEnd: 0.95   // つぎの 子が 出るまで（さいご）
 };
@@ -54,13 +57,15 @@ const $ = id => document.getElementById(id);
 const cv = $('c'), g = cv.getContext('2d');
 const H = 1000; let W = 1000, scale = 1, U = 1;
 const TAU = Math.PI * 2;
-let mode = 'start', left = 0, spawnIn = 0, clock = 0, kids = [], pops = [], count, lastType, run;
+let mode = 'start', left = 0, spawnIn = 0, clock = 0, kids = [], pops = [], count, lastType, run, foodIn, nextFood, overT;
 const parents = [
-  {type:'horse', x:0, face:'normal', faceT:0, bad:0, boom:0},
-  {type:'sheep', x:0, face:'normal', faceT:0, bad:0, boom:0}
+  {type:'horse', x:0, face:'normal', faceT:0, bad:0, out:false, outT:0, pow:0, size:1},
+  {type:'sheep', x:0, face:'normal', faceT:0, bad:0, out:false, outT:0, pow:0, size:1}
 ];
 const groundY = 850;
-const halfW = () => 105 * U;
+const halfW = p => 105 * U * p.size;
+const topOf = p => groundY + 88*U - 238*U*p.size;   // あたまの 上
+const NAME = {horse:'うま', sheep:'ひつじ'};
 
 function resize(){
   const d = Math.min(devicePixelRatio || 1, 2), oldW = W;
@@ -70,7 +75,7 @@ function resize(){
   for (const o of [...parents, ...kids]) o.x *= W / oldW;
   parents.forEach(clampP);
 }
-function clampP(p){ p.x = Math.max(halfW() * .8, Math.min(W - halfW() * .8, p.x)); }
+function clampP(p){ p.x = Math.max(halfW(p) * .8, Math.min(W - halfW(p) * .8, p.x)); }
 
 /* ---- 音 ---- */
 let ac = null, mute = false;
@@ -84,6 +89,7 @@ function tone(f, at, len, type = 'sine', v = .16){
 const sndGood = () => { tone(660,0,.15); tone(990,.09,.25); };
 const sndOops = () => { tone(300,0,.16,'triangle'); tone(240,.12,.2,'triangle'); };
 const sndBoom = () => { tone(130,0,.5,'sawtooth',.2); tone(70,.05,.7,'square',.14); tone(880,.7,.12); };
+const sndPower = () => [440,554,659,880,1109].forEach((f,i) => tone(f, i*.07, .2, 'triangle'));
 const sndEnd = () => [523,659,784,1047].forEach((f,i) => tone(f, i*.14, .35));
 $('snd').onclick = () => { mute = !mute; $('snd').textContent = mute ? '🔇' : '🔊'; };
 
@@ -93,11 +99,14 @@ function begin(){
   $('start').hidden = $('end').hidden = true;
   kids = []; pops = []; count = {horse:0, sheep:0}; left = SET.time; spawnIn = .5; lastType = null; run = 0;
   parents[0].x = W * .28; parents[1].x = W * .72;
-  for (const p of parents){ p.bad = p.boom = p.faceT = 0; p.face = 'normal'; } mode = 'play';
+  for (const p of parents){ p.bad = p.outT = p.pow = p.faceT = 0; p.size = 1; p.out = false; p.face = 'normal'; } foodIn = 5; nextFood = Math.random() < .5 ? 'horse' : 'sheep'; mode = 'play';
 }
 function finish(){
   mode = 'end'; held.clear(); sndEnd();
   const n = count.horse + count.sheep;
+  const win = parents.filter(p => !p.out);
+  $('win').textContent = win.length === 1 ? NAME[win[0].type] + 'の かち！' : 'ふたりとも かち！';
+  win.forEach(p => { p.face = 'happy'; p.faceT = 1e9; });
   $('result').innerHTML = `うまの 子　${count.horse}<br>ひつじの 子　${count.sheep}<br>ぜんぶで　${n}　キャッチ したよ！`;
   $('end').hidden = false;
 }
@@ -110,14 +119,25 @@ function spawn(){
     vy: SET.fall + (SET.fallEnd - SET.fall) * k, max: SET.fall + (SET.fallEnd - SET.fall) * k,
     state:'fall', rot: Math.random()*6, cool: 0});
 }
+function spawnFood(){
+  const m = 80 * U;
+  kids.push({type: nextFood, food: true, x: m + Math.random()*(W - 2*m), y: -70, vx: 0, vy: SET.fall, max: SET.fall,
+    state:'fall', rot: Math.random()*6, cool: 0});
+  nextFood = nextFood === 'horse' ? 'sheep' : 'horse';
+}
 function pop(x, y, text, color){ pops.push({x, y, text, color, t:0}); }
 
 function update(dt){
   clock += dt;
   for (const p of parents) if (p.faceT > 0 && (p.faceT -= dt) <= 0) p.face = 'normal';
-  for (const p of parents) if (p.boom > 0) p.boom -= dt;
+  for (const p of parents){
+    if (p.out) p.outT += dt;
+    if (mode === 'play' && p.pow > 0) p.pow -= dt;
+    p.size += ((p.pow > 0 ? SET.big : 1) - p.size) * Math.min(1, dt*9);
+  }
   for (const p of pops) p.t += dt;
   pops = pops.filter(p => p.t < 1);
+  if (mode === 'over' && (overT -= dt) <= 0) finish();
   if (mode !== 'play') return;
   const v = 620 * dt;
   if (keys.has('a')) parents[0].x -= v; if (keys.has('d')) parents[0].x += v;
@@ -130,28 +150,41 @@ function update(dt){
     spawn();
     spawnIn = SET.every + (SET.everyEnd - SET.every) * (1 - left / SET.time);
   }
+  if ((foodIn -= dt) <= 0){ spawnFood(); foodIn = SET.food; }
   for (const k of kids){
     k.cool -= dt;
     if (k.state === 'walk'){ k.x += k.vx * dt; continue; }
     if (k.vy < k.max) k.vy = Math.min(k.max, k.vy + 700 * dt);
     k.y += k.vy * dt; k.x += k.vx * dt;
     if (k.x < 50*U || k.x > W - 50*U){ k.vx *= -1; k.x = Math.max(50*U, Math.min(W - 50*U, k.x)); }
-    const top = groundY - 150 * U;
-    if (k.vy > 0 && k.cool <= 0 && k.y > top - 25 && k.y < top + 70){
-      const hit = parents.filter(p => p.boom <= 0 && Math.abs(p.x - k.x) < halfW());
+    if (k.vy > 0 && k.cool <= 0){
+      const hit = parents.filter(p => Math.abs(p.x - k.x) < halfW(p) && k.y > topOf(p) - 25 && k.y < groundY - 80*U);
       const ok = hit.find(p => p.type === k.type);
-      if (ok){
-        k.state = 'gone'; count[k.type]++; ok.bad = 0; ok.face = 'happy'; ok.faceT = .7;
-        pop(ok.x, top - 60, 'キャッチ！', '#e0436b'); sndGood();
+      if (k.food){
+        if (ok){
+          k.state = 'gone'; ok.pow = SET.power; ok.face = 'happy'; ok.faceT = 1.2;
+          pop(ok.x, topOf(ok) - 90, 'パワーアップ！', '#e07a00'); sndPower();
+        }
+      } else if (ok){
+        k.state = 'gone'; count[k.type]++; ok.face = 'happy'; ok.faceT = .7;
+        pop(ok.x, topOf(ok) - 60, 'キャッチ！', '#e0436b'); sndGood();
       } else if (hit.length){
-        const p = hit[0]; k.state = 'gone'; p.bad++; p.face = 'oops';
-        if (p.bad >= SET.miss){
-          p.bad = 0; p.boom = p.faceT = SET.rest; sndBoom();
-          pop(p.x, top - 60, 'ドカーン！', '#d9421c');
-        } else { p.faceT = .7; pop(p.x, top - 60, 'あれれ？', '#3e6fb0'); sndOops(); }
+        const p = hit[0];
+        if (p.pow > 0){   // パワーアップ中は はねかえす
+          k.vy = -560; k.cool = .4; k.vx = (k.x < W/2 ? 1 : -1) * 130 * U;
+          pop(p.x, topOf(p) - 60, 'へっちゃら！', '#e07a00'); tone(500, 0, .12);
+        } else {
+          k.state = 'gone'; p.bad++; p.face = 'oops';
+          if (p.bad > SET.miss){
+            p.out = true; p.outT = 0; p.faceT = 1e9; overT = SET.overWait; mode = 'over'; held.clear(); sndBoom();
+            pop(p.x, topOf(p) - 60, 'ドカーン！', '#d9421c'); break;
+          }
+          p.faceT = .7; pop(p.x, topOf(p) - 60, 'あれれ？', '#3e6fb0'); sndOops();
+        }
       }
     }
-    if (k.y > groundY + 60){ k.y = groundY + 60; k.state = 'walk'; k.vx = (k.x < W/2 ? -1 : 1) * 190; }
+    if (k.food && k.y > H + 80) k.state = 'gone';
+    if (!k.food && k.y > groundY + 60){ k.y = groundY + 60; k.state = 'walk'; k.vx = (k.x < W/2 ? -1 : 1) * 190; }
   }
   kids = kids.filter(k => k.state !== 'gone' && k.x > -90 && k.x < W + 90);
 }
@@ -222,7 +255,12 @@ function head(type, face){
   }
 }
 function drawAdult(p){
-  g.save(); g.translate(p.x, groundY); g.scale(U, U);
+  g.save(); g.translate(p.x, groundY + 88*U*(1 - p.size)); g.scale(U*p.size, U*p.size);
+  if (p.pow > 0 && (p.pow > 1.5 || Math.sin(clock*22) > 0)){   // ひかり。おわりそうに なると ちかちか
+    const s = g.createRadialGradient(0, -30, 40, 0, -30, 190);
+    s.addColorStop(0, 'rgba(255,225,80,.95)'); s.addColorStop(1, 'rgba(255,225,80,0)');
+    g.fillStyle = s; g.beginPath(); g.arc(0, -30, 190, 0, TAU); g.fill();
+  }
   const im = IMG[p.type + '_adult_' + p.face] || IMG[p.type + '_adult'];
   g.fillStyle = 'rgba(50,80,30,.22)'; g.beginPath(); g.ellipse(0, 88, 100, 16, 0, 0, TAU); g.fill();
   g.translate(0, p.face === 'happy' ? -Math.abs(Math.sin(clock*13))*14 : Math.sin(clock*3 + (p.type==='horse'?0:1))*2);
@@ -236,8 +274,8 @@ function drawAdult(p){
   g.restore();
 }
 function drawBoom(p){
-  const t = SET.rest - p.boom, y = groundY - 40;
-  if (p.boom > 0){   // すすけた けむり
+  const t = p.outT, y = groundY - 40;
+  if (p.out){   // すすけた けむり
     for (let i = 0; i < 4; i++){ const u = (t*.7 + i/4) % 1; g.globalAlpha = .55*(1-u);
       clay(p.x + Math.sin(i*2+u*4)*50*U, y - 60*U - u*170*U, (14+u*26)*U, (14+u*26)*U, '#6b6460'); }
     if (t < .7){
@@ -250,10 +288,30 @@ function drawBoom(p){
       }
     }
     g.globalAlpha = 1;
-  } else if (mode === 'play') // あと なんかいで ばくはつするか
+  } else if (mode === 'play') // まちがえた かず
     for (let i = 0; i < p.bad; i++) label('💣', p.x + (i - (p.bad-1)/2)*52, groundY + 118, 40, '#333');
 }
+function drawFood(k){
+  g.save(); g.translate(k.x, k.y); g.scale(U*1.15, U*1.15); g.rotate(Math.sin(clock*3 + k.rot)*.25);
+  const s = g.createRadialGradient(0, 0, 10, 0, 0, 78);
+  s.addColorStop(0, 'rgba(255,245,150,.95)'); s.addColorStop(1, 'rgba(255,245,150,0)');
+  g.fillStyle = s; g.beginPath(); g.arc(0, 0, 78, 0, TAU); g.fill();
+  if (k.type === 'horse'){   // ニンジン
+    for (const a of [-.5, 0, .5]) clay(a*30, -50, 8, 23, '#4f9d3a', a);
+    g.beginPath(); g.moveTo(-25, -28); g.quadraticCurveTo(0, -46, 25, -28); g.quadraticCurveTo(20, 22, 0, 56);
+    g.quadraticCurveTo(-20, 22, -25, -28); g.fillStyle = '#f07f26'; g.fill();
+    g.strokeStyle = '#c95f12'; g.lineWidth = 4; g.lineCap = 'round';
+    for (const [x, y, w] of [[-18,-10,14],[4,6,12],[-10,22,10]]){ g.beginPath(); g.moveTo(x, y); g.lineTo(x+w, y+2); g.stroke(); }
+    clay(-9, -14, 6, 13, '#ff9d4d', .1);
+  } else {                   // トウモロコシ
+    clay(0, -6, 25, 50, '#f3bd25');
+    for (let j = -4; j <= 3; j++) for (let i = -1; i <= 1; i++) clay(i*14, j*11 - 2, 7.5, 6.5, '#ffd84a');
+    clay(-20, 26, 13, 36, '#5fae45', -.4); clay(20, 26, 13, 36, '#6dbb50', .4);
+  }
+  g.restore();
+}
 function drawKid(k){
+  if (k.food) return drawFood(k);
   g.save(); g.translate(k.x, k.y); g.scale(U*.82, U*.82);
   g.rotate(k.state === 'walk' ? Math.sin(clock*14)*.09 : Math.sin(clock*3 + k.rot)*.16);
   const im = IMG[k.type + '_kid'];
@@ -293,7 +351,7 @@ function draw(){
     g.fillStyle = '#7dbb57'; g.fillRect(0, 895, W, 105);
     ['#f58fb0','#ffffff','#f9a34b','#b79af0','#f58fb0'].forEach((c,i) => flower(W*(.08+i*.21), 958 + (i%2)*18, c));
   }
-  for (const p of parents){ soot = p.boom > 0; drawAdult(p); soot = false; }
+  for (const p of parents){ soot = p.out; drawAdult(p); soot = false; }
   kids.forEach(drawKid);
   if (!IMG.bg) grass(1004, 62, 21, ['#4f8f38','#5b9d40','#69aa4b'], 9);
   parents.forEach(drawBoom);
