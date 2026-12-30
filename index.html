@@ -211,9 +211,10 @@ addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCas
 addEventListener('blur', () => { keys.clear(); held.clear(); });
 
 /* ---- え（ねん土ふう） ---- */
-let soot = false;  // ばくはつの あとは まっくろ
+const BURNT = {horse:'#4a423e', sheep:'#9a6236'};  // ばくはつの あとの いろ（うま＝まっくろ、ひつじ＝茶いろ）
+let soot = null;
 function clay(x, y, rx, ry, c, rot = 0){
-  if (soot) c = '#4a423e';
+  if (soot) c = soot;
   g.save(); g.translate(x, y); g.rotate(rot);
   g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU);
   g.fillStyle = c; g.fill();
@@ -351,7 +352,7 @@ function draw(){
     g.fillStyle = '#7dbb57'; g.fillRect(0, 895, W, 105);
     ['#f58fb0','#ffffff','#f9a34b','#b79af0','#f58fb0'].forEach((c,i) => flower(W*(.08+i*.21), 958 + (i%2)*18, c));
   }
-  for (const p of parents){ soot = p.out; drawAdult(p); soot = false; }
+  for (const p of parents){ soot = p.out ? BURNT[p.type] : null; drawAdult(p); soot = null; }
   kids.forEach(drawKid);
   if (!IMG.bg) grass(1004, 62, 21, ['#4f8f38','#5b9d40','#69aa4b'], 9);
   parents.forEach(drawBoom);
