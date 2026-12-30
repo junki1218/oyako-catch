@@ -26,6 +26,7 @@
   <h1>おやこで キャッチ！</h1>
   <p>うまの 子は 大人の うまへ<br>ひつじの 子は 大人の ひつじへ<br>🥕と 🌽で パワーアップ！<br>4かい まちがえると ドカーン！<br>ゆびで 左や 右に うごかしてね</p>
   <button id="go">はじめる</button>
+  <small>4ばんめの ゲーム</small>
 </div>
 <div class="panel" id="end" hidden>
   <h1 id="win"></h1>
@@ -42,8 +43,8 @@ const SET = {
   fallEnd: 300,    // おちる 早さ（さいご）
   miss: 3,         // ぜんぶで なんかいまで まちがえて いいか（つぎで ばくはつ）
   overWait: 2.4,   // ばくはつしてから おしまいが 出るまで（びょう）
-  food: 8,         // たべものが 出る かんかく（びょう）
-  power: 7,        // パワーアップの 長さ（びょう）
+  food: 3.5,         // たべものが 出る かんかく（びょう）
+  power: 5,        // パワーアップの 長さ（びょう）
   big: 1.45,       // パワーアップの 大きさ
   every: 1.7,      // つぎの 子が 出るまで（さいしょ）
   everyEnd: 0.95   // つぎの 子が 出るまで（さいご）
@@ -99,7 +100,7 @@ function begin(){
   $('start').hidden = $('end').hidden = true;
   kids = []; pops = []; count = {horse:0, sheep:0}; left = SET.time; spawnIn = .5; lastType = null; run = 0;
   parents[0].x = W * .28; parents[1].x = W * .72;
-  for (const p of parents){ p.bad = p.outT = p.pow = p.faceT = 0; p.size = 1; p.out = false; p.face = 'normal'; } foodIn = 5; nextFood = Math.random() < .5 ? 'horse' : 'sheep'; mode = 'play';
+  for (const p of parents){ p.bad = p.outT = p.pow = p.faceT = 0; p.size = 1; p.out = false; p.face = 'normal'; } foodIn = 1.5; nextFood = Math.random() < .5 ? 'horse' : 'sheep'; mode = 'play';
 }
 function finish(){
   mode = 'end'; held.clear(); sndEnd();
