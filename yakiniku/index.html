@@ -48,7 +48,7 @@
   <button id="go">れんしゅう する</button>
   <button id="direct" class="sub">すぐ ほんばん</button>
   <button id="motion" class="sub"></button>
-  <small>3ばんめの ゲーム</small>
+  <small>4ばんめの ゲーム</small>
 </div>
 <div class="panel" id="care" hidden>
   <h1>じょうず！</h1>
@@ -76,6 +76,11 @@ const FOODS = {
   chicken: {name:'やきとり',   fire:1, good:5.0, burn:10,  col:['#f6c3b2','#cf7d31','#261c15']},
   cabbage: {name:'キャベツ',   fire:1, good:3.0, burn:7.0, col:['#bfe388','#9cab45','#27241a']},
   onion:   {name:'たまねぎ',   fire:2, good:3.4, burn:7.4, col:['#fbf7e8','#dfae55','#2a2018']}
+};
+/* すみっこに 出る ほめことば */
+const PRAISE = {
+  flip: [['👍','いいね！'],['✨','いい いろ！'],['🎵','その ちょうし']],   // じょうずに ひっくりかえした とき
+  eat:  [['👏','じょうず！'],['🌟','すごい！'],['🎉','やったね！'],['💮','はなまる！']]   // おいしく やけた とき
 };
 const FIRE_NAME = ['', 'よわい', 'ふつう', 'つよい'];
 
@@ -112,6 +117,20 @@ function setFace(f, t, all){ (all ? GUESTS : [GUESTS[gi]]).forEach(o => { o.face
 /* れんしゅう 1:まつ 2:ひっくりかえす 3:まつ 4:どうぞ 5:たべている */
 const TIPS = ['', 'おきゃくさんが まって いるよ。<br>下の めんが <span style="color:#e07a00">オレンジいろ</span>に なるまで まとう！', 'いい いろ！ ひっくりかえそう。<br>👆 おにくを さわってね！',
   'はんたいの めんも やくよ。<br>もう すこし まってね！', '上も 下も オレンジいろ！<br>「どうぞ」を おして、あげよう！', 'もぐもぐ……'];
+let stamps = [], praiseN = {flip:0, eat:0}, stampSide = 1;
+function praise(kind){   // ひっくりかえすと 上の すみ、たべると 下の すみ
+  const [icon, text] = PRAISE[kind][praiseN[kind]++ % PRAISE[kind].length]; stampSide = -stampSide;
+  stamps = stamps.filter(q => q.kind !== kind); stamps.push({kind, icon, text, side: stampSide, y: kind === 'flip' ? 405 : 678, t:0});
+}
+function drawStamps(){
+  for (const q of stamps){ const k = calm ? 1 : back(q.t/.3), x = W/2 + q.side*Math.min(W/2 - 80, 520);
+    if (k <= 0) continue;
+    g.save(); g.globalAlpha = Math.min(1, (1.6 - q.t)*4); g.translate(x, q.y); g.rotate(q.side*.12 + (calm ? 0 : Math.sin(q.t*8)*.05)); g.scale(k, k);
+    g.fillStyle = q.kind === 'flip' ? '#ff9f2e' : '#e0436b'; g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.roundRect(-70, -48, 140, 96, 30); g.stroke(); g.fill();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '40px sans-serif'; g.fillText(q.icon, 0, -17);
+    let z = 28; const fam = getComputedStyle(document.body).fontFamily; g.font = `bold ${z}px ${fam}`; z *= Math.min(1, 124/g.measureText(q.text).width); g.font = `bold ${z}px ${fam}`; g.fillText(q.text, 0, 25);
+    g.restore(); }
+}
 function setTut(n){
   tut = n; $('tip').hidden = $('skip').hidden = !n; $('tip').innerHTML = TIPS[n] || ''; $('eat').classList.toggle('hint', n === 4);
 }
@@ -157,7 +176,7 @@ function next(){
 }
 function begin(prac, again){
   audioStart(); for (const id of ['start','end','care']) $(id).hidden = true; $('eat').hidden = true;
-  left = TIME; eaten = best = gi = 0; bag = []; food = null; pops = []; parts = []; zoomT = 0; setTut(0); practice = prac;
+  left = TIME; eaten = best = gi = 0; bag = []; food = null; pops = []; parts = []; stamps = []; praiseN = {flip:0, eat:0}; zoomT = 0; setTut(0); practice = prac;
   GUESTS.forEach(o => { o.n = 0; o.face = 'normal'; o.faceT = 0; });
   crane = !again && !calm; introLen = intro = crane ? 3.1 : 1.3; mode = 'intro';
 }
@@ -178,6 +197,7 @@ const pop = (text, color, y = 400) => pops.push({text, color, y, t:0});
 function flip(){
   if (tut && tut !== 2) return;
   if (mode !== 'play' || !food || food.flip > 0 || food.drop > 0 || food.eat > 0) return;
+  if (food.side[food.under] >= 1 && food.side[1-food.under] < 1){ praise('flip'); tone(990,.14,.16); }   // ちょうど いい ときだけ
   if (tut) setTut(3); burst('spark', W/2, GY, 14, 330); food.flip = .36; food.swapped = false; tone(420, 0, .08); tone(620, .06, .1);
 }
 function eat(){
@@ -191,7 +211,7 @@ function judge(){
     setFace('cold', 1e9); pop('つめたい！', '#2f78c4'); tone(300,0,.2,'triangle'); tone(220,.16,.4,'triangle');
     food = null; finish('cold'); return;
   }
-  eaten++; GUESTS[gi].n++; setFace('happy', 1.4);
+  eaten++; praise('eat'); GUESTS[gi].n++; setFace('happy', 1.4);
   if (hi < 1.5){ best++; pop('さいこう！', '#e0436b'); zoomT = 1; zoomX = gx(gi); burst('conf', gx(gi), FY, 34, 430); burst('star', gx(gi), FY, 8, 300); [660,880,1100].forEach((f,i) => tone(f, i*.08, .2)); }
   else { pop('おいしい！', '#e07a00'); burst('star', gx(gi), FY, 10, 300); tone(660,0,.14); tone(880,.08,.2); }
   if (tut){ setTut(0); food = null; mode = 'care'; sizzle(0); $('eat').hidden = true; $('care').hidden = false; return; }
@@ -201,6 +221,7 @@ function update(dt){
   clock += dt;
   for (const o of GUESTS) if (o.faceT > 0 && (o.faceT -= dt) <= 0) o.face = 'normal';
   for (const p of pops) p.t += dt; pops = pops.filter(p => p.t < 1.2);
+  for (const q of stamps) q.t += dt; stamps = stamps.filter(q => q.t < 1.6);
   if (zoomT > 0) zoomT -= dt/.9;
   for (const q of parts){ q.t += dt; q.x += q.vx*dt; q.y += q.vy*dt; q.vy += (q.kind === 'spark' ? -60 : 620)*dt; if (q.kind === 'conf'){ q.vx *= 1 - dt*1.6; q.vy = Math.min(q.vy, 210); } q.rot += dt*6; }
   parts = parts.filter(q => q.t < q.life && q.y < H + 40);
@@ -446,6 +467,7 @@ function draw(){
     gauge(790, f.side[1-f.under], '上', false); gauge(832, f.side[f.under], '下', true);
   }
   if (tut === 2){ const q = Math.abs(Math.sin(clock*4))*24; g.font = '92px sans-serif'; g.textAlign = 'center'; g.fillText('👆', W/2 + 34, GY + 74 + q); }
+  drawStamps();
   for (const p of pops){ g.globalAlpha = Math.min(1, 2.4-p.t*2); kinetic(p.text, W/2, p.y - p.t*30, Math.min(84, W/6.4), p.color, p.t); g.globalAlpha = 1; }
 }
 let prev = 0;
