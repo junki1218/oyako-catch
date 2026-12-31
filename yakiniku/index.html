@@ -48,7 +48,7 @@
   <button id="go">れんしゅう する</button>
   <button id="direct" class="sub">すぐ ほんばん</button>
   <button id="motion" class="sub"></button>
-  <small>5ばんめの ゲーム</small>
+  <small>6ばんめの ゲーム</small>
 </div>
 <div class="panel" id="care" hidden>
   <h1>じょうず！</h1>
@@ -123,6 +123,7 @@ function setFace(f, t, all){ (all ? GUESTS : [GUESTS[gi]]).forEach(o => { o.face
 /* れんしゅう 1:まつ 2:ひっくりかえす 3:まつ 4:どうぞ 5:たべている */
 const TIPS = ['', 'おきゃくさんが まって いるよ。<br>下の めんが <span style="color:#e07a00">オレンジいろ</span>に なるまで まとう！', 'いい いろ！ ひっくりかえそう。<br>👆 おにくを さわってね！',
   'はんたいの めんも やくよ。<br>もう すこし まってね！', '上も 下も オレンジいろ！<br>「どうぞ」を おして、あげよう！', 'もぐもぐ……'];
+let cardT = 0;   // 「つぎは」の ふだが はねる じかん
 let stamps = [], praiseN = {flip:0, eat:0}, stampSide = 1;
 function praise(kind){   // ひっくりかえすと 上の すみ、たべると 下の すみ
   const [icon, text] = PRAISE[kind][praiseN[kind]++ % PRAISE[kind].length]; stampSide = -stampSide;
@@ -177,12 +178,13 @@ function say(t, v = 1){
 const danger = () => mode === 'play' && !!food && !tut && !(food.eat > 0) && !(food.flip > 0) && food.side[food.under] >= WARN;
 
 /* ---- ゲーム ---- */
+function fillBag(last){   // bag の いちばん うしろが つぎの たべもの
+  if (bag.length) return;
+  bag = Object.keys(FOODS).sort(() => Math.random() - .5);
+  if (bag[bag.length-1] === last) bag.reverse();
+}
 function next(){
-  if (!bag.length){
-    bag = Object.keys(FOODS).sort(() => Math.random() - .5);
-    if (food && bag[bag.length-1] === food.type) bag.reverse();
-  }
-  const type = bag.pop();
+  fillBag(food && food.type); const type = bag.pop(); fillBag(type); cardT = 0;
   // side[0], side[1] = それぞれの めんの やけぐあい（1 で いい いろ、2 で こげ）
   $('eat').classList.remove('hint');
   food = {type, d: FOODS[type], side:[0,0], under:0, flip:0, drop:.35, eat:0};
@@ -197,6 +199,7 @@ function begin(prac, again){
 function play(){
   intro = 0; mode = 'play'; $('eat').hidden = false; next();
   if (practice){ food.type = 'pork'; food.d = FOODS.pork; bag = []; setTut(1); }
+  else say(`さいしょは、${food.d.name}だよ`);
   tone(784,0,.12); tone(1175,.1,.25);
 }
 function finish(kind){ mode = 'wait'; why = kind; endT = kind === 'clear' ? .6 : 1.7; $('eat').hidden = true; sizzle(0); }
@@ -229,10 +232,10 @@ function judge(){
   if (hi < 1.5){ best++; pop('さいこう！', '#e0436b'); zoomT = 1; zoomX = gx(gi); burst('conf', gx(gi), FY, 34, 430); burst('star', gx(gi), FY, 8, 300); [660,880,1100].forEach((f,i) => tone(f, i*.08, .2)); }
   else { pop('おいしい！', '#e07a00'); burst('star', gx(gi), FY, 10, 300); tone(660,0,.14); tone(880,.08,.2); }
   if (tut){ setTut(0); food = null; mode = 'care'; sizzle(0); $('eat').hidden = true; $('care').hidden = false; return; }
-  gi = (gi+1) % GUESTS.length; next();
+  gi = (gi+1) % GUESTS.length; next(); say(`つぎは、${food.d.name}だよ`);
 }
 function update(dt){
-  clock += dt;
+  clock += dt; cardT += dt;
   for (const o of GUESTS) if (o.faceT > 0 && (o.faceT -= dt) <= 0) o.face = 'normal';
   for (const p of pops) p.t += dt; pops = pops.filter(p => p.t < 1.2);
   for (const q of stamps) q.t += dt; stamps = stamps.filter(q => q.t < 1.6);
@@ -475,6 +478,14 @@ function label(t, x, y, size, color, align = 'center'){
   g.font = `bold ${size}px ${getComputedStyle(document.body).fontFamily}`; g.textAlign = align; g.textBaseline = 'middle';
   g.lineJoin = 'round'; g.lineWidth = size*.26; g.strokeStyle = '#fff'; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y);
 }
+function drawNext(){   // つぎに 出る たべものの ふだ
+  const d = FOODS[bag[bag.length-1]], end = W - 80*H/innerHeight, w = Math.min(210, end - 212), x = Math.max(212 + w/2, Math.min(end - w/2, W/2)), fam = getComputedStyle(document.body).fontFamily;
+  const k = calm ? 1 : .6 + .4*back(cardT/.4); g.save(); g.translate(x, 53); g.scale(k, k);
+  g.fillStyle = '#fffdf4'; g.strokeStyle = '#f0a030'; g.lineWidth = 5; g.beginPath(); g.roundRect(-w/2, -45, w, 90, 20); g.fill(); g.stroke();
+  g.fillStyle = '#c8401a'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `bold 23px ${fam}`; g.fillText('つぎは', -w/2 + 11, -20);
+  g.fillStyle = '#4b2a1a'; g.textAlign = 'center'; let z = 29; g.font = `bold ${z}px ${fam}`; z *= Math.min(1, (w - 18)/g.measureText(d.name).width); g.font = `bold ${z}px ${fam}`; g.fillText(d.name, 0, 24);
+  const q = Math.min(.21, (w - 88)/380); g.translate(w/2 - 10 - 185*q, -19); g.scale(q, q); drawSide(bag[bag.length-1], 0, true); drawSide(bag[bag.length-1], 0, false); g.restore();
+}
 function gauge(y, lv, name, hot){   // あお＝つめたい、オレンジ＝いい いろ、くろ＝こげ
   const w = Math.min(W*.62, 420), x = W/2 - w/2 + 34, h = 25;
   label(name, x - 36, y + h/2, 34, hot ? '#d9402b' : '#4b2a1a');
@@ -500,6 +511,7 @@ function draw(){
     const s = Math.ceil(left);
     if (!tut) label('あと ' + Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'), 18, 34, 38, '#4b2a1a', 'left');
     if (!tut) label('あげた ' + eaten, 18, 80, 34, '#d9402b', 'left');
+    if (!tut) drawNext();
     const f = food;
     const bw = Math.min(W - 24, 560); g.fillStyle = 'rgba(255,252,240,.9)'; g.beginPath(); g.roundRect(W/2 - bw/2, 736, bw, 136, 26); g.fill();
     label('火 ' + FIRE_NAME[f.d.fire] + ' ' + '🔥'.repeat(f.d.fire), W/2, 762, 34, '#c8401a');
