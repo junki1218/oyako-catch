@@ -18,6 +18,11 @@
   button:active{transform:translateY(5px);box-shadow:0 2px 0 #b4501f}
   button:focus-visible{outline:5px solid #2b6cb0;outline-offset:4px}
   #snd{position:fixed;right:12px;top:12px;font-size:26px;padding:.35em .5em;background:#fff;box-shadow:0 3px 0 #b9c7cc}
+  .other{font-weight:bold;text-decoration:none;color:#fff;background:#c5311c;border-radius:999px;box-shadow:0 5px 0 #7d1c0c;
+    font-size:clamp(18px,3.8vmin,32px);line-height:1.4;padding:.5em 1.1em;touch-action:manipulation}
+  .other:active{transform:translateY(4px);box-shadow:0 1px 0 #7d1c0c}
+  .other:focus-visible{outline:5px solid #2b6cb0;outline-offset:4px}
+  .panel{overflow:auto;justify-content:safe center}
 </style>
 </head>
 <body>
@@ -26,12 +31,14 @@
   <h1>おやこで キャッチ！</h1>
   <p>うまの 子は 大人の うまへ<br>ひつじの 子は 大人の ひつじへ<br>🥕と 🌽で パワーアップ！<br>4かい まちがえると ドカーン！<br>ゆびで 左や 右に うごかしてね</p>
   <button id="go">はじめる</button>
-  <small>5ばんめの ゲーム</small>
+  <a class="other" href="yakiniku/">🍖 バーベキューの ゲームへ</a>
+  <small>6ばんめの ゲーム</small>
 </div>
 <div class="panel" id="end" hidden>
   <h1 id="win"></h1>
   <p id="result"></p>
   <button id="again">もう いちど</button>
+  <a class="other" href="yakiniku/">🍖 バーベキューの ゲームへ</a>
 </div>
 <audio id="bgm" src="bgm.mp3" preload="auto"></audio>
 <button id="snd" aria-label="音">🔊</button>
